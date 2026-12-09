@@ -1,0 +1,2 @@
+/* Redirect legacy entry stylesheet cleanly to the unified design system. */
+@import "./styles/main.css";

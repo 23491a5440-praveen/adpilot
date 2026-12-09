@@ -1,0 +1,76 @@
+"""Alembic migration environment configured for AdPilot SQLAlchemy 2.0 models."""
+
+from logging.config import fileConfig
+from pathlib import Path
+
+from alembic import context
+from sqlalchemy import create_engine, event, pool
+from sqlalchemy.engine import make_url
+
+from app.core.config import get_settings
+from app.core.database import Base, ensure_database_exists
+import app.models  # noqa: F401 - ensures all ORM models are registered on Base.metadata
+
+config = context.config
+
+if config.config_file_name is not None:
+    fileConfig(config.config_file_name)
+
+target_metadata = Base.metadata
+
+
+def get_database_url() -> str:
+    """Resolve database URL from environment configuration."""
+    settings = get_settings()
+    return settings.build_mssql_url()
+
+
+def run_migrations_offline() -> None:
+    """Run migrations in 'offline' mode (generates SQL script without DB connection)."""
+    url = get_database_url()
+    context.configure(
+        url=url,
+        target_metadata=target_metadata,
+        literal_binds=True,
+        dialect_opts={"paramstyle": "named"},
+        compare_type=True,
+    )
+
+    with context.begin_transaction():
+        context.run_migrations()
+
+
+def run_migrations_online() -> None:
+    """Run migrations in 'online' mode against the configured database."""
+    url = get_database_url()
+    if url.startswith("mssql+"):
+        ensure_database_exists()
+    elif url.startswith("sqlite"):
+        db_path = make_url(url).database
+        if db_path and db_path != ":memory:" and not db_path.startswith("file::memory:"):
+            Path(db_path).expanduser().resolve().parent.mkdir(parents=True, exist_ok=True)
+
+    connect_args = {"check_same_thread": False} if url.startswith("sqlite") else {}
+    connectable = create_engine(url, poolclass=pool.NullPool, connect_args=connect_args)
+    if url.startswith("sqlite"):
+        @event.listens_for(connectable, "connect")
+        def _enable_sqlite_fk(dbapi_connection, _connection_record):
+            cursor = dbapi_connection.cursor()
+            cursor.execute("PRAGMA foreign_keys=ON")
+            cursor.close()
+
+    with connectable.connect() as connection:
+        context.configure(
+            connection=connection,
+            target_metadata=target_metadata,
+            compare_type=True,
+        )
+
+        with context.begin_transaction():
+            context.run_migrations()
+
+
+if context.is_offline_mode():
+    run_migrations_offline()
+else:
+    run_migrations_online()
