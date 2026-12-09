@@ -69,7 +69,9 @@ describe("Stage 9C Local-First Authentication, Recovery & Route Protection", () 
 
     await wrapper.find("#login-password").setValue("CorrectPass123");
     await wrapper.find("form").trigger("submit.prevent");
-    await waitForCondition(() => authStore.isAuthenticated.value);
+    await waitForCondition(
+      () => authStore.isAuthenticated.value && router.currentRoute.value.fullPath === "/campaigns"
+    );
 
     expect(authStore.isAuthenticated.value).toBe(true);
     expect(authStore.currentUser.value?.email).toBe("priya@adpilot.local");
